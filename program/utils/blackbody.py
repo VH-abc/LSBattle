@@ -240,10 +240,19 @@ vec3 doppler_spectral(vec3 srgb, float D, float expo) {
                      0.0557*xyz.x - 0.2040*xyz.y + 1.0570*xyz.z);
     return display(lin * expo);
 }
+vec3 doppler_accurate_T(vec3 srgb, float D, float expo, float logT0);
 vec3 doppler_accurate(vec3 srgb, float D, float expo) {
+    return doppler_accurate_T(srgb, D, expo, bb_logT0);
+}
+// the same with the source temperature taken from the texel's own colour
+// (an emissive part of a lit surface: lava under a blue star)
+vec3 doppler_glow(vec3 srgb, float D, float expo) {
+    return doppler_accurate_T(srgb, D, expo, 0.0);
+}
+vec3 doppler_accurate_T(vec3 srgb, float D, float expo, float logT0) {
     vec3 lin = srgb_to_linear(srgb);
     float q = log(lin.b + 1e-4) - log(lin.r + 1e-4);
-    float logT0 = bb_logT0 > 0.0 ? bb_logT0 : texture1D(bb_lutT, clamp((q - bb_qmin)/(bb_qmax - bb_qmin), 0.0, 1.0)).r;
+    if (logT0 <= 0.0) logT0 = texture1D(bb_lutT, clamp((q - bb_qmin)/(bb_qmax - bb_qmin), 0.0, 1.0)).r;
     vec4 p0 = planck_at(logT0);
     vec4 p1 = planck_at(logT0 + log(D)*0.4342944819);
     vec3 emis = lin / max(p0.rgb, vec3(1e-6));

@@ -200,9 +200,12 @@ fs_T = """
 %s
 varying float ratio;
 varying float shade;
+uniform float light_on;
 void main() {
     %s
-    color.rgb *= shade;
+    float emis = 0.0;
+    if (light_on > 0.5 && light_on < 1.5) { emis = 1.0 - color.a; color.a = 1.0; }    // a lit globe's alpha is its glow, not transparency
+    color.rgb *= mix(shade, 1.0, emis);     // the glowing part at the texture's own brightness
     color *= 255.0;
     float l = max(max(color.r, color.g), color.b);
     float Tr, Tg, Tb;
@@ -251,9 +254,14 @@ fs_A = """
 %s
 varying float ratio;
 varying float shade;
+uniform float light_on;
+uniform float emis_scale;   // a lit globe: the texture's alpha is 1 - emissive, this its brightness over the lit colour's
 """ + blackbody.GLSL + """
 void main() {
     %s
+    float emis = 0.0;
+    if (emis_scale > 0.0 && light_on > 0.5 && light_on < 1.5) { emis = 1.0 - color.a; color.a = 1.0; }
+    vec3 glow = color.rgb * emis_scale;
     color.rgb *= pow(shade, 1.0 / 2.2);     // shade is linear; colour is sRGB-encoded here
     if (bb_logT0 > 0.0 && bb_lit > 0.5) {
         // lit surface: albedo under a Planck illuminant, shifted as a spectrum
@@ -263,6 +271,10 @@ void main() {
         // moved along the Planck locus; the spectral round trip is not exact
         // for very hot stars and left a magenta cast
         gl_FragColor = vec4(doppler_accurate(color.rgb, ratio, exposure), color.a);
+    }
+    if (emis > 0.0) {
+        // the glowing part: its own light, at the temperature its colour says
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, doppler_glow(glow, ratio, exposure), emis);
     }
 }
 """
@@ -291,6 +303,8 @@ class Polygon(MqoGpoPolygon):
         self.t_disc_Rs = glGetUniformLocation(self.program_tex, "disc_Rs")
         self.t_disc_spin = glGetUniformLocation(self.program_tex, "disc_spin")
         self.t_tex_shift = glGetUniformLocation(self.program_tex, "tex_shift")
+        self.t_emis = glGetUniformLocation(self.program_tex, "emis_scale")
+        self.glow = 0.0            # a lit globe's own light (sRGB units, like a star's brightness)
         self.t_gshift = glGetUniformLocation(self.program_tex, "g_shift")
         self.t_light_dir = glGetUniformLocation(self.program_tex, "light_dir")
         self.t_light_on = glGetUniformLocation(self.program_tex, "light_on")
@@ -416,6 +430,8 @@ class Polygon(MqoGpoPolygon):
                     glUniform1f(self.t_gshift, self.grav_shift * gshift)
                     glUniform1f(self.t_disc_Rs, dRs); glUniform1f(self.t_disc_spin, dspin)
                     glUniform1f(self.t_tex_shift, getattr(self, "tex_shift", 0.0))
+                    # the emissive part's brightness over the lit colour's (ucolor = colour x irradiance)
+                    glUniform1f(self.t_emis, (self.glow / (c[0] * self.light_scale)) if (self.glow > 0.0 and self.light is not None and c[0] * self.light_scale > 0.0) else 0.0)
                     glUniform3f(self.t_light_dir, lx, ly, lz)
                     glUniform1f(self.t_light_on, float(lmode))
                     if self.accurate:

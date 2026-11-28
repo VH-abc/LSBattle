@@ -24,6 +24,9 @@ class star(Block):
         self.pole_z = 0.0
         self.solid = 1
         self.ring = ""
+        self.ring_glow = 0.0      # a self-luminous ring (a star's decretion disc): its brightness, sRGB units; 0: lit by lit_by
+        self.ring_temperature = 0.0   # ...and its temperature (K); 0: the body's
+        self.glow = 0.0           # a lit body's own glow (lava, city lights): brightness, sRGB units, of the texture's emissive part (alpha = 1 - emissive)
         self.lit_by = ""
         self.mass = 0.0
         self.disk_inner = 3.0
@@ -52,6 +55,9 @@ class star(Block):
         self._pole_z_func = float
         self._solid_func = high_func_num(int, 0, 1)
         self._ring_func = func_str
+        self._ring_glow_func = high_func_num(float, 0.0, 1.0e6)
+        self._ring_temperature_func = high_func_num(float, 0.0, 1.0e9)
+        self._glow_func = high_func_num(float, 0.0, 1.0e6)
         self._lit_by_func = func_str
         self._mass_func = high_func_num(float, 0.0, 1.0e60)
         self._disk_inner_func = high_func_num(float, 0.5, 1000.0)

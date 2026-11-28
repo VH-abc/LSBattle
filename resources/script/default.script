@@ -545,7 +545,12 @@ World {
                 orbital_radius = 4.197094e+09 # m: 14 ls
                 primary_star = Abyss       # func_str
                 sphere_radius = 3e+07  # m
-                texture = star_blue.png      # func_str
+                texture = pyre.png      # a fast rotator: gravity-darkened equator, magnetic spots
+                flattening = 0.22        # spun out at the equator
+                rotation_period = 900.0
+                ring = pyre_disc.png    # its decretion disc: hydrogen glow, a one-armed density wave
+                ring_glow = 1.5
+                ring_temperature = 9000.0
                 temperature = 25000.0        # float 100.0<=x<=1000000000.0
                 brightness = 700.0        # roughly Planck(25000 K)/Planck(5778 K) x the Sun (132), in sRGB units
                 tilt = 0.0              # float -180<=x<=180
@@ -615,7 +620,12 @@ World {
                 orbital_radius = 4.197094e+09 # m: 14 ls
                 primary_star = Maelstrom       # func_str
                 sphere_radius = 3e+07  # m
-                texture = star_blue.png      # func_str
+                texture = pyre.png      # a fast rotator: gravity-darkened equator, magnetic spots
+                flattening = 0.22        # spun out at the equator
+                rotation_period = 900.0
+                ring = pyre_disc.png    # its decretion disc: hydrogen glow, a one-armed density wave
+                ring_glow = 1.5
+                ring_temperature = 9000.0
                 temperature = 25000.0        # float 100.0<=x<=1000000000.0
                 brightness = 700.0        # roughly Planck(25000 K)/Planck(5778 K) x the Sun (132), in sRGB units
                 tilt = 0.0              # float -180<=x<=180
@@ -631,9 +641,10 @@ World {
                 orbital_radius = 2.398340e+09 # m: 8 ls
                 primary_star = Maelstrom       # func_str
                 sphere_radius = 3.5e+06  # m
-                texture = earth.png      # func_str
+                texture = eddy.png      # tidally kneaded: basalt plains split by glowing lava cracks
                 temperature = 5778.0        # float 100.0<=x<=1000000000.0
-                brightness = 1.0        # float 0.0<=x<=1000000.0
+                brightness = 0.2        # dark rock: Beacon lights it 8x harder than the Sun lights Earth
+                glow = 0.8              # the cracks' own light
                 spin = 50.0
                 tilt = 20.0              # float -180<=x<=180
                 rotation_period = 3600.0

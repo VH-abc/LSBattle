@@ -72,16 +72,27 @@ class Star(object):
             self.model = Polygon(IMG_DIR+star_data.model, func=func, texture=False, color=(b, b, b, 1.0))
             self.model.set_texture(star_data.texture)
         self.model.temperature = float(getattr(star_data, "temperature", 0.0))
+        self.model.glow = float(getattr(star_data, "glow", 0.0))
         # optional planetary ring: an annulus (resources/img/ring.gpo, radii in
         # units of the sphere radius) lying in the body's equatorial plane
         ring_tex = getattr(star_data, "ring", "") or ""
         if ring_tex and ring_tex.lower() not in ("none", "null"):
             # ring.gpo radii are in planet radii; _high_func doubles for the
             # 0.5-radius globe model, so hand it half the radius
-            rfunc = _high_func(0.5*star_data.sphere_radius, star_data.tilt, 0.0, pole)
-            self.ring = Polygon(IMG_DIR+"ring", func=rfunc, texture=False, color=(b, b, b, 1.0))
+            rg = float(getattr(star_data, "ring_glow", 0.0))
+            # a glowing ring (a star's decretion disc) starts at the surface:
+            # the mesh's inner edge, 1.2 radii, brought in to 1
+            rfunc = _high_func(0.5*star_data.sphere_radius / (1.2 if rg > 0.0 else 1.0), star_data.tilt, 0.0, pole)
+            rb = rg if rg > 0.0 else b
+            self.ring = Polygon(IMG_DIR+"ring", func=rfunc, texture=False, color=(rb, rb, rb, 1.0))
             self.ring.set_texture(ring_tex)
             self.ring.temperature = self.model.temperature
+            # a self-luminous ring (a star's decretion disc) keeps its own
+            # brightness and temperature, whatever lights the globe
+            self.ring.self_lit = rg > 0.0
+            if rg > 0.0:
+                rt = float(getattr(star_data, "ring_temperature", 0.0))
+                self.ring.temperature = rt if rt > 0.0 else self.model.temperature
         else:
             self.ring = None
         self.solid = int(getattr(star_data, "solid", 1)) != 0
@@ -286,7 +297,7 @@ class Star(object):
         self.model.light = (ldir, 1)
         self.model.light_scale = lscale
         self.model.temperature = T
-        if self.ring is not None:
+        if self.ring is not None and not getattr(self.ring, "self_lit", False):
             self.ring.light = (ldir, 2)
             self.ring.light_scale = lscale
             self.ring.temperature = T
