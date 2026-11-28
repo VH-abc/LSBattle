@@ -476,7 +476,7 @@ class _Box(object):
         self.auto_ev = max(-self.AUTO_MAX, min(0.0, self.auto_ev))
 
     def set_time_rate(self, rate):
-        self.TIME_RATE = max(1.0/1024.0, min(1.0e12, rate))
+        self.TIME_RATE = max(1.0e-7, min(1.0e12, rate))     # down to the stellar-mass hole's millisecond orbits
         self.SAVE = True
 
     # ---- presets: (name, {setting: value}); resources/config/presets.ini
@@ -491,7 +491,8 @@ class _Box(object):
                ("Forge system: Cinder orbit", "cinder", "Cinder system"),
                ("Helios system: Ember orbit", "ember", "Helios system"),
                ("Abyss system: Ash orbit", "ash", "Abyss system"),
-               ("Maelstrom (Kerr) system: Eddy orbit", "eddy", "Maelstrom system")]
+               ("Maelstrom (Kerr) system: Eddy orbit", "eddy", "Maelstrom system"),
+               ("Black Hole (Gaia BH1): 6 R_s orbit", "blackhole", "Black Hole")]
 
     def preset_index(self, prefix):
         for i, (name, vals) in enumerate(self.presets()):

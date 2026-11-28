@@ -33,7 +33,7 @@ zero-angular-momentum observer, which exists all the way down to the horizon.
 |---|---|---|
 | Abyss | 203,000 solar masses, GM/c³ = 1 light-second, no spin, an accretion disc from 3 to 4.5 Schwarzschild radii and six bodies on orbits from 0.15c to 0.32c | 2500 light-years from the Sun |
 | Maelstrom | the same mass spinning at a/M = 0.95 (Kerr): frame dragging, a lopsided shadow, the disc down to the prograde innermost stable orbit at 1.94 M, Eddy, Beacon and Wake on prograde orbits | 3000 light-years |
-| BlackHole | Gaia BH1, the nearest known stellar-mass hole, 9.6 solar masses | 1560 light-years |
+| BlackHole | Gaia BH1, the nearest known stellar-mass hole, 9.6 solar masses (R_s 28 km), with its real Sun-like companion Hearth at 1.4 AU; the spawn orbit at 6 R_s takes 4 ms, so its preset runs at a time rate of 2e-5 | 1560 light-years |
 
 The sky near a hole is drawn from a table of rays traced on the GPU each time
 the ship moves: every direction is followed back to the sky, into the horizon
@@ -75,8 +75,8 @@ the body you are looking at.
 **Presets and the Travel-to menu.** Nine presets on the number keys set thrust,
 time rate and the physics switches for a kind of flight: a 12-second Earth
 orbit with an adaptive time rate, the Sun in 20 seconds, interstellar at 3 g,
-each black-hole system in real time. The Travel-to menu on `p` lists the systems
-and puts you in orbit there.
+each black-hole system in real time (the stellar-mass one slowed 50,000 times).
+The Travel-to menu on `p` lists the systems and puts you in orbit there.
 
 ## Running it
 

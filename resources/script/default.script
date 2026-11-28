@@ -685,6 +685,22 @@ World {
             star {
                 hp = 10000000000                # int 1<=x<=10000000000
                 model = star             # func_str
+                name = Hearth           # Gaia BH1's companion: a Sun-like star on a 186-day orbit at 1.4 AU
+                mass = 1.85e+30              # kg (0.93 solar masses)
+                orbital_phi = 40.0        # float -180<=x<=180
+                orbital_theta = 0.0        # float -90<=x<=90
+                orbital_radius = 2.09e+11 # m: 1.4 AU
+                primary_star = BlackHole       # func_str
+                sphere_radius = 6.5e+08  # m
+                texture = sun_white.png        # func_str
+                temperature = 5850.0        # float 100.0<=x<=1000000000.0
+                brightness = 132.0        # as the Sun
+                rotation_period = 2200000.0
+                tilt = 10.0              # float -180<=x<=180
+            }
+            star {
+                hp = 10000000000                # int 1<=x<=10000000000
+                model = star             # func_str
                 name = Proxima             # func_str
                 mass = 2.428e+29              # kg
                 orbital_phi = 20.0        # float -180<=x<=180
