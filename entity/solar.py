@@ -251,6 +251,11 @@ class Star(object):
                 b_src = max(self.brightness, self.disk.brightness if self.disk is not None else 0.0)
                 b_src *= gshift ** (4.0/2.2) * D ** (4.0/2.2) / (self.GLARE_REF * enlarge ** (2.0/2.2))
                 if b_src * 16.0 * scale * self.LADDER_MARGIN < 0.9:
+                    # ...but a body that covers pixels still hides what is
+                    # behind it (the hole's disc, say): drawn black, or its
+                    # glare would bloom through the body
+                    if px * Lensing.enlarge(self) >= 1.0:
+                        self._draw_globe(Xp, L, LL, ring=False, scale=0.0, gshift=gshift, enlarge=Lensing.enlarge(self), disc=False)
                     return
         # (a lens makes the body really look bigger, at the same surface brightness)
         self._draw_globe(Xp, L, LL, ring=False, scale=scale/(self.GLARE_REF*enlarge**(2.0/2.2)), gshift=gshift,
@@ -349,7 +354,8 @@ class Star(object):
             if not hide_globe:
                 c = Lensing.current
                 self.model.is_lens = c is not None and c["body"] is self
-                self.model.draw(Xp, L, LL, X=X, U=U, R=Rg, scale=scale, gshift=gshift)
+                px = (self.radius * enlarge / r) * BOX.Y / (2.0 * tan(radians(VIEW_ANGLE) * 0.5)) if r > 0.0 else None
+                self.model.draw(Xp, L, LL, X=X, U=U, R=Rg, scale=scale, gshift=gshift, px=px)
                 self.model.is_lens = False
             if disc and self.disk is not None and not self.is_kerr:      # an accretion disc glows: drawn in the glare pass too
                 self.disk.draw(Xp, L, LL, X, R, Xp.t, scale=scale, gshift=gshift)

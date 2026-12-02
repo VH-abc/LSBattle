@@ -1,6 +1,7 @@
 # -*- coding: utf8 -*-
 # polygon.py
 import os
+import math
 
 from OpenGL.GL import *
 
@@ -62,6 +63,41 @@ class MqoGpoPolygon(object):
             n = len(indices)
             obj = [material, n, (GLuint*n)(*indices)]
             self.objects.append(obj)
+        self.lods = self._grid_lods(texcoords, len(objects))
+
+    LOD_STRIDES = (4, 16)      # coarser index lists over the same vertices (every 4th / 16th grid line)
+    LOD_PX = (150.0, 10.0)     # ...used while the body's apparent radius is below these pixel counts
+
+    def _grid_lods(self, texcoords, nobj):
+        """For a single-object lat-long grid mesh (the planet sphere: rows of
+        constant v, each a full row of u), coarser index lists stepping over
+        the same vertex array.  The ladder passes draw every body, lensed by
+        a vertex shader that inverts the Kerr deflection per vertex: for a
+        few-pixel planet the 33k-vertex sphere is nearly all of the cost."""
+        if nobj != 1:
+            return []
+        vs = texcoords[1::2]
+        nv = len(vs)
+        ncol = 0
+        while ncol < nv and vs[ncol] == vs[0]:
+            ncol += 1
+        if ncol < 2 or nv % ncol:
+            return []
+        nrow = nv // ncol
+        if any(vs[r*ncol + i] != vs[r*ncol] for r in range(nrow) for i in range(ncol)):
+            return []
+        lods = []
+        for stride in self.LOD_STRIDES:
+            if (nrow - 1) % stride or (ncol - 1) % stride:
+                continue
+            idx = []
+            for r in range(0, nrow - 1, stride):
+                for c in range(0, ncol - 1, stride):
+                    i0 = r*ncol + c; i1 = i0 + stride
+                    j0 = i0 + stride*ncol; j1 = j0 + stride
+                    idx.extend((i1, j1, j0, i0, i1, j0))
+            lods.append((stride, len(idx), (GLuint*len(idx))(*idx)))
+        return lods
     
     def set_texture(self, tex_name):
         def _set(self, i, name):
@@ -340,6 +376,7 @@ class Polygon(MqoGpoPolygon):
                 self.vertices = poly.vertices
                 self.texcoords = poly.texcoords
                 self.objects = poly.objects
+                self.lods = poly.lods
                 self.color = color
                 self.texture = texture
                 self.temperature = 0.0
@@ -358,8 +395,9 @@ class Polygon(MqoGpoPolygon):
         self.texture = texture
         _polygon_cache[name] = self
 
-    def draw(self, Xp, L, LL, X=Vector4D(0,0,0,0), U=Vector4D(1,0,0,0), R=Matrix44(), scale=1.0, gshift=1.0):
+    def draw(self, Xp, L, LL, X=Vector4D(0,0,0,0), U=Vector4D(1,0,0,0), R=Matrix44(), scale=1.0, gshift=1.0, px=None):
         """
+        px: apparent radius on screen in pixels, if known (picks the mesh detail)
         Xp: player's X in background frame
         L: background to player frame
         LL: player to background frame
@@ -398,7 +436,23 @@ class Polygon(MqoGpoPolygon):
         glVertexPointer(3, GL_FLOAT, 0, self.vertices)
         glTexCoordPointer(2, GL_FLOAT, 0, self.texcoords)
         program = 0
-        for material, n, indices in self.objects:
+        objects = self.objects
+        if px is not None and getattr(self, "lods", None):
+            # a lensed image can be stretched far beyond the body's own size:
+            # near the hole's direction keep the finer mesh
+            lc = Lensing.current
+            near_hole = False
+            if lc is not None and lc["is_hole"] and lens_wbody > 0.5:
+                n_ = -dX.t
+                cosang = (dX.x*lc["h"][0] + dX.y*lc["h"][1] + dX.z*lc["h"][2]) / n_
+                near_hole = cosang > math.cos(min(1.0, 8.0*lc["cap"]*lc["Rs"]/lc["D"]))
+            for (stride, n_, idx), lim in zip(self.lods, self.LOD_PX):
+                if px < lim and not (near_hole and stride > 4):
+                    objects = [(m, n_, idx) for m, n, i in self.objects]
+            secondary_px = px
+        else:
+            secondary_px = 1.0
+        for material, n, indices in objects:
             if material.texture_id is None:
                 glColor(*material.color)
                 if self.program_col != program:
@@ -438,7 +492,7 @@ class Polygon(MqoGpoPolygon):
                         blackbody.set_uniforms(self.program_tex, BOX.exposure(), self.temperature, lmode > 0)
                     program = self.program_tex
             glDrawElements(GL_TRIANGLES, n, GL_UNSIGNED_INT, indices)
-            if Polygon.secondary_ok and (lens_wbody > 0.9 or Lensing.near_table()) and Lensing.secondary(lens_w) and not getattr(self, "is_lens", False):
+            if Polygon.secondary_ok and secondary_px >= 0.3 and (lens_wbody > 0.9 or Lensing.near_table()) and Lensing.secondary(lens_w) and not getattr(self, "is_lens", False):
                 # a black hole's secondary image of the body, round its far side
                 loc = glGetUniformLocation(program, "lens_branch")
                 glUniform1f(loc, 1.0)

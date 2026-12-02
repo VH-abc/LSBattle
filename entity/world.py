@@ -124,7 +124,11 @@ class World(object):
             r = (dx*dx + dy*dy + dz*dz) ** 0.5
             d = r - body.collision_radius
             if r > 0.0 and d > 0.0:
-                closing = (dx*P.U.x + dy*P.U.y + dz*P.U.z) / r     # coordinate distance per proper time
+                # coordinate distance per proper time, relative to the body
+                # (which may itself be orbiting fast: a moon of a black hole)
+                bU = body.U
+                g = P.U.t / bU.t if bU.t > 0.0 else 0.0
+                closing = (dx*(P.U.x - g*bU.x) + dy*(P.U.y - g*bU.y) + dz*(P.U.z - g*bU.z)) / r
                 if closing > 0.0:
                     # never below 2% of the body's radius per frame, or contact
                     # would only ever be approached
@@ -413,7 +417,7 @@ class World(object):
             from program.utils.shader import gl_log
             gl_log("after sky: glGetError %d, lens %s" % (glGetError(), Lensing.current is not None))
         if kerr_depth:
-            glDepthFunc(GL_LESS); glDisable(GL_DEPTH_TEST)
+            glDepthFunc(GL_LEQUAL); glDisable(GL_DEPTH_TEST)     # LEQUAL: the glare passes redraw the bodies at their own depth
         glDepthMask(GL_TRUE)
         if BOX.MARKERS:
             self.axes.draw(L, matrix_i)
@@ -439,7 +443,9 @@ class World(object):
                 # pass, so that the ladder resolves its true radiance
                 if k == 1.0 or (Lensing.current is not None and Lensing.current.get("kerr")):
                     glDisable(GL_DEPTH_TEST)
+                    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE)     # alpha marks the bodies (glare veil)
                     self.sky.draw(*sky_args, scale=k/self.solar.GLARE_REF, gshift=fo)
+                    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE)
                     glEnable(GL_DEPTH_TEST)
                 self.solar.draw_glare(Xp, L, LL, scale=k)
             self.glare.apply(sources)

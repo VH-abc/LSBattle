@@ -112,7 +112,7 @@ def _fs_linear():
     for i in range(n - 2, 0, -1):
         chain = "((m%d > 0.9) ? %s : lin%d)" % (i, chain, i)
     lines.append("    if (m0 > 0.9) outc = max(outc, min(%s, vec3(1.0e7)));   // 0 where only the sky saturates" % chain)
-    lines += ["    gl_FragColor = vec4(outc, 1.0);", "}"]
+    lines += ["    gl_FragColor = vec4(outc, texture2D(src0, uv).a);", "}"]     # alpha: 1 where pass 0 drew a body
     return "\n".join(lines)
 
 FS_LINEAR = _fs_linear()
@@ -139,6 +139,9 @@ uniform float r0;         // innermost ring radius (pixels)
 uniform float q;          // ring radius ratio
 uniform float rmax;       // rings beyond this radius (pixels) are left out: a limit on the spread
 uniform float gcap;       // soft ceiling on the glare added to a pixel, linear (1 = white); 0: none
+uniform float gbody;      // the ceiling over a solid body, as a fraction of gcap (the eye's veil is the
+                          // same there, but a planet washed out by the halo of the disc behind it reads
+                          // as translucent: the sky and the body's rim keep the full halo)
 uniform float gslope;     // extra falloff: ring weight (r0/r)^gslope (0: the eye's 1/theta^2 wing)
 uniform vec2 dirs[%d];
 void main() {
@@ -173,7 +176,9 @@ void main() {
     vec3 g = halo + star;
     g *= vec3(1.0, 0.93, 0.85);
     // the veil can never swamp what it lies over: g -> gcap as g grows
-    if (gcap > 0.0) g = g / (1.0 + g / gcap);
+    float body = texture2D(bright, uv).a;       // 1 where a body was drawn (level 0: unblurred)
+    float cap = gcap * mix(1.0, gbody, clamp(body, 0.0, 1.0));
+    if (cap > 0.0) g = g / (1.0 + g / cap);
     // add in linear light: decode the frame, add, encode again
     vec3 lin = pow(max(texture2D(scene, uv).rgb, vec3(0.0)), vec3(2.2));
     gl_FragColor = vec4(pow(lin + g, vec3(1.0/2.2)), 1.0);
@@ -275,7 +280,8 @@ class Glare(object):
         # 2. bright emitters only, at each exposure -> framebuffer -> C[i]
         for i, k in enumerate(EXPOSURES):
             glActiveTexture(GL_TEXTURE0)          # the bodies bind their textures on unit 0
-            glClearColor(0.0, 0.0, 0.0, 1.0)
+            # pass 0's alpha marks the bodies (the sky is drawn with alpha writes off)
+            glClearColor(0.0, 0.0, 0.0, 1.0 if i else 0.0)
             glClear(GL_COLOR_BUFFER_BIT)
             glClearColor(*script.ui.backimage.color)
             glDepthMask(GL_FALSE)
@@ -350,6 +356,7 @@ class Glare(object):
             rmax = 1.0e9
         glUniform1f(glGetUniformLocation(self.p_glare, "rmax"), rmax)
         glUniform1f(glGetUniformLocation(self.p_glare, "gcap"), BOX.GLARE_CAP)
+        glUniform1f(glGetUniformLocation(self.p_glare, "gbody"), BOX.GLARE_BODY)
         glUniform1f(glGetUniformLocation(self.p_glare, "gslope"), BOX.GLARE_SLOPE)
         self._quad(W, H)
         glActiveTexture(GL_TEXTURE1)

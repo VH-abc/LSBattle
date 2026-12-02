@@ -40,6 +40,7 @@ class _Box(object):
         self.thrust_factor = 1.0   # and the thrust's (ADAPTIVE: weaker where gravity is weaker)
         self.boost_factor = 1.0    # and the booster's (ADAPTIVE: a fixed fraction of the local orbital speed)
         self.GLARE_CAP = 0.6       # soft ceiling on the glare veil, fraction of white (0: none)
+        self.GLARE_BODY = 0.25     # the ceiling over a solid body, as a fraction of GLARE_CAP (a planet in front of the disc stays solid)
         self.GLARE_SPREAD = 6.0    # degrees the glare may spread (0: unlimited, the eye's 1/theta^2 wing)
         self.GLARE_GAIN = 4.0      # halo strength multiplier (1: the eye model)
         self.GLARE_SLOPE = 1.0     # extra falloff of the halo with angle (0: the eye model)
@@ -98,6 +99,8 @@ class _Box(object):
                     self.GLARE_SPREAD = float(v)
                 elif w == "GLARE_CAP":
                     self.GLARE_CAP = float(v)
+                elif w == "GLARE_BODY":
+                    self.GLARE_BODY = float(v)
                 elif w == "GLARE_GAIN":
                     self.GLARE_GAIN = float(v)
                 elif w == "GLARE_SLOPE":
@@ -606,6 +609,7 @@ class _Box(object):
                 f.write("SPAWN=%s\n"%self.SPAWN)
                 f.write("GLARE_SPREAD=%r\n"%self.GLARE_SPREAD)
                 f.write("GLARE_CAP=%r\n"%self.GLARE_CAP)
+                f.write("GLARE_BODY=%r\n"%self.GLARE_BODY)
                 f.write("GLARE_GAIN=%r\n"%self.GLARE_GAIN)
                 f.write("GLARE_SLOPE=%r\n"%self.GLARE_SLOPE)
                 f.write("VOLUME=%r\n"%self.VOLUME)
