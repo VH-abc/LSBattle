@@ -210,6 +210,7 @@ THEMES = {
     "beacon":      dict(root=4, mode="major", bpm=156.0, style="bright", seed=42),
     "eddy":        dict(root=9, mode="major", bpm=112.0, style="calm", seed=43),
     "wake":        dict(root=2, mode="major", bpm=84.0, style="calm", seed=44),
+    "sgra":        dict(root=6, mode="minor", bpm=48.0, style="dark", seed=45),   # Sagittarius A*: the slowest, in F sharp minor
 }
 FADE = 2.0        # seconds for a theme to fade in or out
 
