@@ -5,12 +5,14 @@ import math
 
 from OpenGL.GL import *
 
-from go import Vector4D, Matrix44, Lorentz
+from go import Vector4D, Vector3, Matrix44, Lorentz
 from model.mqo.mqo2gpo import mqo2gpo
 from program.utils import load_texture, search_imagefile, compile_program
 from program.utils import blackbody, boost
-from program.utils.lensing import Lensing, GLSL as LENS_GLSL
+from program.utils.lensing import Lensing, GLSL as LENS_GLSL, RHO_MAX as _L_RHO_MAX
 from program.box import BOX
+from program.const import VIEW_ANGLE
+from math import radians
 
 
 class Material(object):
@@ -57,6 +59,7 @@ class MqoGpoPolygon(object):
                 
         self.vertices = (GLfloat*len(vertices))(*vertices)
         self.texcoords = (GLfloat*len(texcoords))(*texcoords)
+        self.bound = max((vertices[i]**2 + vertices[i+1]**2 + vertices[i+2]**2) ** 0.5 for i in range(0, len(vertices), 3)) if vertices else 0.0
         
         self.objects = []
         for material, indices in objects:
@@ -153,10 +156,13 @@ uniform float disc_Rs;   // >0: accretion disc; mesh units per Schwarzschild rad
 uniform float disc_spin; // +1 / -1: sense of rotation about the mesh +y axis
 uniform float tex_shift; // added to the texture u coordinate (a disc's gas pattern turning)
 uniform float lens_w;    // scale of the bending (1: a black hole's exact table; 0: none)
+uniform float lens_shrink; // a distant body is drawn rescaled toward the ship by this (1: not); the lens tables want true distances
 """ + boost.GLSL + LENS_GLSL + """
 varying float ratio;
 varying float shade;
+varying float lens_drop;   // > 0: a vertex with no image on this pass (its triangles are discarded)
 void main() {
+    lens_drop = 0.0;
     // Each vertex is treated as its own light ray: the past-directed null
     // vector from the vertex to the player is formed in the emitter frame,
     // split along the boost axis so the (small) transverse part never
@@ -205,7 +211,7 @@ void main() {
             // the lens tables live in the background frame: the vertex's
             // distance there, not the ship-frame one (they differ by the
             // Doppler factor of the ship's motion)
-            float dlab = dist * lens_lab_dist(P / dist);
+            float dlab = dist * lens_lab_dist(P / dist) / lens_shrink;     // the true distance
             vec3 img = vec3(0.0);
             if (lens_finite > 0.5 && lens_w > 0.0) {
                 // a source near the hole: its image from the real light path
@@ -215,8 +221,19 @@ void main() {
             }
             if (dot(img, img) < 0.5) {
                 if (lens_branch > 0.5 && lens_finite > 0.5) {
-                    // no secondary image for this vertex: drop its triangles
-                    P = vec3(0.0 / 0.0);
+                    // no secondary image for this vertex: its triangles are
+                    // discarded in the fragment shader (a NaN position here
+                    // is undefined behaviour: some GPUs rasterise it as
+                    // slivers across the screen)
+                    lens_drop = 1.0;
+                    img = dl;
+                } else if (lens_finite > 0.5 && lens_w > 0.0 && lens_near_psi(dl * dlab) > 1.5707963) {
+                    // in the table's range, on the far side of the hole, and
+                    // no primary image: hidden behind the hole.  The far
+                    // tables would still place it somewhere, and its
+                    // triangles with its visible neighbours then stretch
+                    // across the screen
+                    lens_drop = 1.0;
                     img = dl;
                 } else {
                     // beyond the near table: a far source, the 1-D tables
@@ -224,7 +241,15 @@ void main() {
                     if (wv > 0.0) img = lens_apparent(dl, wv); else img = dl;
                 }
             }
-            if (P == P) P = lens_to_ship(img) * dist;
+            P = lens_to_ship(img) * dist;
+            if (lens_cang > 0.0 && lens_drop < 0.5) {
+                // a source near the axis behind the hole is imaged as a ring:
+                // a mesh cannot follow that (its triangles tear across the
+                // sky), so a vertex imaged far from the centre's image, past
+                // what the stretch of an arc can explain, is dropped
+                vec3 cref = (lens_branch > 0.5) ? lens_cimg2 : lens_cimg;
+                if (dot(normalize(P), cref) < cos(lens_cang)) lens_drop = 1.0;
+            }
         }
     }
     gl_Position = gl_ModelViewProjectionMatrix * vec4(P, 1.0);
@@ -236,8 +261,10 @@ fs_T = """
 %s
 varying float ratio;
 varying float shade;
+varying float lens_drop;
 uniform float light_on;
 void main() {
+    if (lens_drop > 0.0) discard;
     %s
     float emis = 0.0;
     if (light_on > 0.5 && light_on < 1.5) { emis = 1.0 - color.a; color.a = 1.0; }    // a lit globe's alpha is its glow, not transparency
@@ -292,8 +319,10 @@ varying float ratio;
 varying float shade;
 uniform float light_on;
 uniform float emis_scale;   // a lit globe: the texture's alpha is 1 - emissive, this its brightness over the lit colour's
+varying float lens_drop;
 """ + blackbody.GLSL + """
 void main() {
+    if (lens_drop > 0.0) discard;
     %s
     float emis = 0.0;
     if (emis_scale > 0.0 && light_on > 0.5 && light_on < 1.5) { emis = 1.0 - color.a; color.a = 1.0; }
@@ -377,6 +406,7 @@ class Polygon(MqoGpoPolygon):
                 self.texcoords = poly.texcoords
                 self.objects = poly.objects
                 self.lods = poly.lods
+                self.bound = poly.bound
                 self.color = color
                 self.texture = texture
                 self.temperature = 0.0
@@ -395,9 +425,10 @@ class Polygon(MqoGpoPolygon):
         self.texture = texture
         _polygon_cache[name] = self
 
-    def draw(self, Xp, L, LL, X=Vector4D(0,0,0,0), U=Vector4D(1,0,0,0), R=Matrix44(), scale=1.0, gshift=1.0, px=None):
+    def draw(self, Xp, L, LL, X=Vector4D(0,0,0,0), U=Vector4D(1,0,0,0), R=Matrix44(), scale=1.0, gshift=1.0, px=None, shrink=1.0):
         """
         px: apparent radius on screen in pixels, if known (picks the mesh detail)
+        shrink: a distant body's rescale toward the ship (X, R already carry it)
         Xp: player's X in background frame
         L: background to player frame
         LL: player to background frame
@@ -422,6 +453,7 @@ class Polygon(MqoGpoPolygon):
         n = boost.params(Urel)[0]
         xp_par = xp.x*n[0] + xp.y*n[1] + xp.z*n[2]
         xp_perp = [xp.x - xp_par*n[0], xp.y - xp_par*n[1], xp.z - xp_par*n[2]]
+        R_scale = R.get_rotate_v3([1.0, 0.0, 0.0]).length()      # the model's scale (for the stretch check)
         R = R.to_glsl()
         c = self.color
         ls = scale * (self.light_scale if self.light is not None else 1.0)
@@ -432,7 +464,23 @@ class Polygon(MqoGpoPolygon):
             lx = ly = lz = 0.0; lmode = 0
         dRs, dspin = self.disc if self.disc is not None else (0.0, 1.0)
         lens_w = 0.0 if getattr(self, "is_lens", False) else Lensing.wscale()
-        lens_wbody = Lensing.weight(-dX.t)        # the body's own fraction (its centre)
+        lens_wbody = Lensing.weight(-dX.t / shrink)        # the body's own fraction (its centre, true distance)
+        cimg = cimg2 = (0.0, 0.0, 1.0); cang = -1.0
+        lc = Lensing.current
+        if lens_w > 0.0 and lens_wbody > 0.0 and lc is not None and lc["is_hole"] and not getattr(self, "is_lens", False):
+            # the stretch check (see the vertex shader): a far body beyond
+            # the 2-D table's range, whose image comes from the 1-D tables
+            n_ = -dX.t
+            n_true = n_ / shrink
+            rho = ((dX.x/shrink - lc["D"]*lc["h"][0])**2 + (dX.y/shrink - lc["D"]*lc["h"][1])**2 + (dX.z/shrink - lc["D"]*lc["h"][2])**2) ** 0.5
+            if n_ > 0.0 and not (Lensing.near_table() and rho < lc["Rs"] * _L_RHO_MAX):
+                vs = Lensing.ship_dir((dX.x/n_, dX.y/n_, dX.z/n_))
+                cimg = Lensing.apparent(vs, lens_wbody, 0)
+                cimg2 = Lensing.apparent(vs, lens_wbody, 1) or cimg
+                rsc = R_scale
+                ang = self.bound * rsc / n_                   # the body's angular radius, unlensed
+                px_ang = radians(VIEW_ANGLE) / max(BOX.Y, 1)
+                cang = max(6.0 * ang, 2.0 * px_ang, radians(5.0) if lc.get("kerr") else 0.0)
         glVertexPointer(3, GL_FLOAT, 0, self.vertices)
         glTexCoordPointer(2, GL_FLOAT, 0, self.texcoords)
         program = 0
@@ -456,7 +504,7 @@ class Polygon(MqoGpoPolygon):
             if material.texture_id is None:
                 glColor(*material.color)
                 if self.program_col != program:
-                    glUseProgram(self.program_col)
+                    glUseProgram(self.program_col); program_ = self.program_col
                     boost.set_uniforms(self.program_col, Urel, "rb")
                     Lensing.set_uniforms(self.program_col, lens_w, table_unit=4)
                     glUniformMatrix4fv(self.c_R_local, 1, GL_FALSE, R)
@@ -464,6 +512,7 @@ class Polygon(MqoGpoPolygon):
                     glUniform1f(self.c_xpl_local, xp_par)
                     glUniform4fv(self.c_color_local, 1, color)
                     glUniform1f(self.c_gshift, self.grav_shift * gshift)
+                    glUniform3f(glGetUniformLocation(program_, "lens_cimg"), *cimg); glUniform3f(glGetUniformLocation(program_, "lens_cimg2"), *cimg2); glUniform1f(glGetUniformLocation(program_, "lens_cang"), cang); glUniform1f(glGetUniformLocation(program_, "lens_shrink"), shrink)
                     glUniform1f(self.c_disc_Rs, dRs); glUniform1f(self.c_disc_spin, dspin)
                     glUniform3f(self.c_light_dir, lx, ly, lz)
                     glUniform1f(self.c_light_on, float(lmode))
@@ -473,7 +522,7 @@ class Polygon(MqoGpoPolygon):
             else:
                 glBindTexture(GL_TEXTURE_2D, material.texture_id)
                 if self.program_tex != program:
-                    glUseProgram(self.program_tex)
+                    glUseProgram(self.program_tex); program_ = self.program_tex
                     boost.set_uniforms(self.program_tex, Urel, "rb")
                     Lensing.set_uniforms(self.program_tex, lens_w, table_unit=4)
                     glUniformMatrix4fv(self.t_R_local, 1, GL_FALSE, R)
@@ -482,6 +531,7 @@ class Polygon(MqoGpoPolygon):
                     glUniform4fv(self.t_color_local, 1, color)
                     glUniform1i(self.tex_local, 0)
                     glUniform1f(self.t_gshift, self.grav_shift * gshift)
+                    glUniform3f(glGetUniformLocation(program_, "lens_cimg"), *cimg); glUniform3f(glGetUniformLocation(program_, "lens_cimg2"), *cimg2); glUniform1f(glGetUniformLocation(program_, "lens_cang"), cang); glUniform1f(glGetUniformLocation(program_, "lens_shrink"), shrink)
                     glUniform1f(self.t_disc_Rs, dRs); glUniform1f(self.t_disc_spin, dspin)
                     glUniform1f(self.t_tex_shift, getattr(self, "tex_shift", 0.0))
                     # the emissive part's brightness over the lit colour's (ucolor = colour x irradiance)

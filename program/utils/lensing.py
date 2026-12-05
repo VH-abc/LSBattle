@@ -55,6 +55,9 @@ uniform float lens_rs;           // the hole's Schwarzschild radius, same units
 uniform float lens_rhomax;       // the table's largest rho over R_s (log grid from R_s)
 uniform float lens_rhon;         // rows of the 2-D table (texel centres at (j + 0.5)/rows)
 uniform float lens_finite;       // 1: the 2-D table is bound
+uniform vec3 lens_cimg;          // the body centre's primary image (ship frame), for the stretch check
+uniform vec3 lens_cimg2;         // ...and its secondary image
+uniform float lens_cang;         // a vertex imaged further than this (rad) from the centre's image is dropped; <= 0: no check
 // the 2-D table holds -1 where a leg does not reach radius rho (rows beyond
 // the ship's radius have no inbound leg at all), and the hardware's bilinear
 // blend of a valid row with a -1 row is a small positive nonsense: so the two
@@ -192,6 +195,14 @@ vec3 lens_apparent_near(vec3 p, float branch) {
         img = normalize(mix(lens_near_local(p / d, d), img, smoothstep(0.15, 0.4, x)));
     }
     return img;
+}
+// the angle at the hole between the ship and a source in the 2-D table's
+// range (0: between the ship and the hole, pi: straight behind it); -1 outside it
+float lens_near_psi(vec3 p) {
+    vec3 q = p - lens_D * lens_h;
+    float rho = length(q);
+    if (rho <= lens_rs || rho >= lens_rs * lens_rhomax) return -1.0;
+    return acos(clamp(dot(-lens_h, q / rho), -1.0, 1.0));
 }
 vec3 lens_apparent_near_table(vec3 p, float branch) {
     vec3 q = p - lens_D * lens_h;               // source relative to the hole
@@ -659,14 +670,16 @@ class Lensing(object):
         return (Ds - c["D"]) / Ds * cls.wscale()
 
     @classmethod
-    def apparent(cls, v, w):
+    def apparent(cls, v, w, branch=0):
         """Python twin of the vertex shader's bending, for things drawn on
         the CPU (the navigation markers): v = unit direction toward a source
         as the ship sees it, w its fraction of the deflection (weight());
-        returns the unit direction of its primary image."""
+        returns the unit direction of its primary image (branch 0), or of
+        its secondary image round a hole's far side (branch 1, as the
+        shader's second pass places it; None when there is none)."""
         c = cls.current
         if c is None or w <= 0.0:
-            return v
+            return v if branch == 0 else None
         nx, ny, nz = c["n"]; u = c["u"]; inv = c["inv"]
         k = c["Rs"] / c["D"]
         hx, hy, hz = c["h"]
@@ -688,13 +701,21 @@ class Lensing(object):
         el = (ex*ex + ey*ey + ez*ez) ** 0.5
         if el >= 1e-6 and c["is_hole"] and cls._inv_rows is not None:
             ex, ey, ez = ex/el, ey/el, ez/el
-            tab = cls._inv_rows; N = len(tab)
+            tab = cls._inv_rows if (branch == 0 or w < 0.3) else cls._inv2_rows
+            N = len(tab)
             x = beta/pi*N - 0.5
             j = max(0, min(N - 2, int(x))); f = max(0.0, min(1.0, x - j))
             thx = tab[j] + f*(tab[j + 1] - tab[j])
-            th = beta + (thx - beta)*w
-            ct, st = math.cos(th), math.sin(th)
+            if branch == 0 or w < 0.3:
+                th = beta + (thx - beta)*w
+                ct, st = math.cos(th), math.sin(th)
+            else:
+                if thx < 0.0:
+                    return None
+                ct, st = math.cos(thx), -math.sin(thx)      # the other side of the hole
             dx, dy, dz = hx*ct + ex*st, hy*ct + ey*st, hz*ct + ez*st
+        elif branch == 1:
+            return None
         elif el >= 1e-6:
             ex, ey, ez = ex/el, ey/el, ez/el
             def alpha(th):
@@ -906,6 +927,7 @@ class Lensing(object):
             # the inverse, for the bodies' images: primary and secondary
             inv, inv2 = inverse_rows(rows, cls.TABLE_N)
             cls._inv_rows = inv
+            cls._inv2_rows = inv2
             for attr, data in (("_inv_tex", inv), ("_inv2_tex", inv2)):
                 if getattr(cls, attr) is None:
                     setattr(cls, attr, glGenTextures(1))

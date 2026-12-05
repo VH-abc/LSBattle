@@ -119,7 +119,7 @@ class AccretionDisk(object):
     _v = Matrix44.y_rotation(0.3).get_rotate_v3(Vector3(1.0, 0.0, 0.0))
     SPIN_SIGN = 1.0 if _v.z > 0.0 else -1.0
 
-    def draw(self, Xp, L, LL, X, R, t, scale=1.0, gshift=1.0):
+    def draw(self, Xp, L, LL, X, R, t, scale=1.0, gshift=1.0, shrink=1.0):
         """X, R: the hole's (possibly far-rescaled) centre and scale matrix."""
         # the mesh is turned so its dense wedge (a = pi) faces away from the
         # ship, and the gas pattern turned back through the texture
@@ -132,5 +132,5 @@ class AccretionDisk(object):
         for poly, rm, omega in self.rings:
             phase = (omega*t) % (2.0*pi)
             poly.tex_shift = (a_obs - phase) / (2.0*pi)
-            poly.draw(Xp, L, LL, X=X, R=Rk, scale=scale, gshift=gshift)
+            poly.draw(Xp, L, LL, X=X, R=Rk, scale=scale, gshift=gshift, shrink=shrink)
         glEnable(GL_CULL_FACE)

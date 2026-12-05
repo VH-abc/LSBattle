@@ -495,7 +495,8 @@ class _Box(object):
                ("Helios system: Ember orbit", "ember", "Helios system"),
                ("Abyss system: Ash orbit", "ash", "Abyss system"),
                ("Maelstrom (Kerr) system: Eddy orbit", "eddy", "Maelstrom system"),
-               ("Black Hole (Gaia BH1): 6 R_s orbit", "blackhole", "Black Hole")]
+               ("Black Hole (Gaia BH1): 6 R_s orbit", "blackhole", "Black Hole"),
+               ("Sagittarius A*: 6 R_s orbit", "sgra", "Sagittarius A*")]
 
     def preset_index(self, prefix):
         for i, (name, vals) in enumerate(self.presets()):

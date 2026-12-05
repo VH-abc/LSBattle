@@ -342,6 +342,7 @@ class Star(object):
                 R = Matrix44.scale(s)
                 Rg = Matrix44.scale(s*enlarge)
             else:
+                s = 1.0
                 X = Xc
                 R = Matrix44()
                 Rg = Matrix44.scale(enlarge) if enlarge != 1.0 else R
@@ -355,15 +356,15 @@ class Star(object):
                 c = Lensing.current
                 self.model.is_lens = c is not None and c["body"] is self
                 px = (self.radius * enlarge / r) * BOX.Y / (2.0 * tan(radians(VIEW_ANGLE) * 0.5)) if r > 0.0 else None
-                self.model.draw(Xp, L, LL, X=X, U=U, R=Rg, scale=scale, gshift=gshift, px=px)
+                self.model.draw(Xp, L, LL, X=X, U=U, R=Rg, scale=scale, gshift=gshift, px=px, shrink=s)
                 self.model.is_lens = False
             if disc and self.disk is not None and not self.is_kerr:      # an accretion disc glows: drawn in the glare pass too
-                self.disk.draw(Xp, L, LL, X, R, Xp.t, scale=scale, gshift=gshift)
+                self.disk.draw(Xp, L, LL, X, R, Xp.t, scale=scale, gshift=gshift, shrink=s)
             if ring and self.ring is not None:
                 # translucent: drawn after the globe so it blends over it and
                 # is hidden where the globe is in front
                 glDisable(GL_CULL_FACE)
-                self.ring.draw(Xp, L, LL, X=X, U=U, R=R, gshift=gshift)
+                self.ring.draw(Xp, L, LL, X=X, U=U, R=R, gshift=gshift, shrink=s)
                 glEnable(GL_CULL_FACE)
 
     def hit_check(self, Xp, world):
